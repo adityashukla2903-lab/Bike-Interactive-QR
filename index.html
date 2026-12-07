@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1f22">
+<title>Read the bike</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm street signage, one decision at a time, big touch targets.
+   IDEA: a wayfinding totem at a crossing — the street freezes at the moment you must decide.
+   PICTURE: the animated top-down street, paused at the decision, then playing out your choice.
+   COLOUR and TYPE: asphalt #1d1f22, paving #d9d6ce, signals amber/white/red/turquoise only on bikes; outcomes in neutral pills; Archivo.
+   LAYOUT: scene left, question panel right; stacked on portrait screens. */
+:root{color-scheme:dark;--bg:#1d1f22;--panel:#26292d;--line:#3a3e44;--ink:#f4f3ef;--mute:#a9adb3;--amber:#f2a93b;--red:#e24b4a;--turq:#2ec4b6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--turq);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);height:100vh;height:100dvh}
+.stage{position:relative;background:#141517;display:grid;place-items:center;overflow:hidden}
+.stage canvas{width:min(100%,100vh);width:min(100%,100dvh);aspect-ratio:1;height:auto;max-height:100%;display:block}
+.tag{position:absolute;left:16px;top:14px;font-size:14px;color:var(--mute);background:rgba(0,0,0,.5);padding:6px 12px;border-radius:99px}
+.side{display:flex;flex-direction:column;padding:28px 26px;gap:16px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
+.dots{display:flex;gap:8px}
+.dots i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.dots i.done{background:var(--mute)}.dots i.now{background:var(--ink)}
+.kicker{font-size:15px;color:var(--mute);margin:0}
+h1{font-size:clamp(30px,3.4vw,46px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(23px,2.2vw,30px);line-height:1.15;margin:0;font-weight:800;text-wrap:balance}
+.lead{margin:0;color:var(--mute);max-width:38ch}
+.opts{display:grid;gap:10px}
+.opt{min-height:62px;text-align:left;padding:14px 18px;border-radius:14px;border:2px solid var(--line);background:#1f2226;font-size:19px;font-weight:600;transition:transform .12s,border-color .12s}
+.opt:active{transform:scale(.98);border-color:var(--ink)}
+.opts.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.opts.grid .opt{text-align:center;font-size:24px}
+.btn{min-height:64px;border-radius:14px;border:0;background:var(--ink);color:#141517;font-size:20px;font-weight:800;padding:0 22px}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:0;align-self:flex-start;font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row .btn{flex:1}
+.pill{display:inline-block;font-size:15px;font-weight:800;padding:6px 14px;border-radius:99px;background:var(--ink);color:#141517}
+.pill.near{background:#ffd9d9;color:#5c1414}.pill.wait{background:#d9dde3;color:#23272d}
+.read{font-size:16px;padding:12px 14px;border-radius:12px;background:#1f2226;border:1px solid var(--line)}
+.read b{color:var(--ink)}
+.key{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;font-size:15px;color:var(--mute)}
+.key b{width:22px;height:8px;border-radius:4px;display:block}
+.watch{display:flex;align-items:center;gap:12px;color:var(--mute)}
+.watch i{width:12px;height:12px;border-radius:50%;background:var(--ink);animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.fine{font-size:13px;color:var(--mute)}
+.spacer{flex:1}
+.hold{position:fixed;left:0;bottom:0;width:60px;height:60px;border:0;background:transparent;opacity:.25;font-size:22px;-webkit-touch-callout:none}
+@media (max-width:820px),(orientation:portrait){
+  .app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .stage canvas{width:min(100%,56vh)}
+  .side{border-left:0;border-top:1px solid var(--line);padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+}
+@media (max-width:600px){
+  .stage canvas{width:min(100%,42vh);width:min(100%,42dvh)}
+  .tag{font-size:12px;top:calc(8px + env(safe-area-inset-top));left:10px;padding:4px 10px}
+  .side{padding:14px 16px calc(16px + env(safe-area-inset-bottom));gap:10px}
+  h1{font-size:27px}h2{font-size:21px}.lead{font-size:15px}.kicker{font-size:13px}
+  .opts{gap:8px}.opt{min-height:50px;padding:10px 14px;font-size:17px;border-radius:12px}
+  .opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}.opts.two .opt{font-size:16px}
+  .opts.grid .opt{font-size:20px}
+  .btn{min-height:54px;font-size:18px}
+  .key{grid-template-columns:auto 1fr auto 1fr;font-size:13px;gap:6px 8px}
+  .hold{left:auto;right:0;top:env(safe-area-inset-top);bottom:auto;width:48px;height:48px}
+  .read{font-size:15px;padding:10px 12px}
+}
+</style>
+<main class="app">
+  <div class="stage">
+    <canvas id="cv" width="1000" height="1000" aria-label="Animated street scene seen from above"></canvas>
+    <span class="tag" id="tag">Seen from above</span>
+  </div>
+  <section class="side" id="side" aria-live="polite"></section>
+</main>
+<button class="hold" id="hold" aria-label="Organiser panel: press and hold">•</button>
+
+<style>
+.admin{position:fixed;inset:0;background:rgba(10,11,12,.88);display:grid;place-items:center;padding:16px;z-index:5}
+.admin[hidden]{display:none}
+.sheet{width:min(960px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;display:grid;gap:16px;-webkit-user-select:text;user-select:text}
+.sheet h3{margin:0;font-size:18px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.card{background:#1f2226;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card .n{font-size:30px;font-weight:800}
+.bars{display:grid;gap:6px;font-size:14px}
+.bar{display:grid;gap:3px}
+.bl{display:flex;justify-content:space-between;gap:8px;font-size:13px}.bl small{font-variant-numeric:tabular-nums}
+.track{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;background:#9aa0a8}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em;margin:0}
+textarea{width:100%;min-height:120px;background:#141517;color:var(--ink);border:1px solid var(--line);border-radius:10px;font:13px/1.4 ui-monospace,monospace;padding:10px}
+</style>
+<div class="admin" id="admin" hidden>
+  <div class="sheet" role="dialog" aria-label="Organiser panel">
+    <div class="row" style="align-items:center"><h2 style="flex:1">Results</h2><button class="btn ghost" id="closeAdmin" style="flex:0 0 auto">Close</button></div>
+    <p class="msg" id="store"></p>
+    <div id="results" style="display:grid;gap:12px"></div>
+    <div class="row"><button class="btn ghost" id="dl">Download CSV</button><button class="btn ghost" id="copy">Copy CSV</button><button class="btn ghost" id="reset">Delete all responses</button></div>
+    <p class="msg" id="amsg"></p>
+    <textarea id="csvBox" hidden readonly></textarea>
+  </div>
+</div>
+
+<script>
+{
+/* ================= constants ================= */
+const AM='#f2a93b',WH='#ffffff',RD='#e24b4a',TQ='#2ec4b6',OFF='#8a8780',ROAD='#55565a',PAVE='#d9d6ce',PL='#c9c5bb';
+const READ=['Turn left','Turn right','Go straight past you','Stop','Let you go first','Not sure'];
+const CLAR={q:'How clear was the bike’s signal?',opts:['Very clear','Fairly clear','Confusing']};
+const KIND={safe:'Safe',near:'Near miss',wait:'Both waited'};
+const KEY='<div class="key"><b style="background:'+AM+'"></b>Amber: turning<b style="background:'+WH+'"></b>White: passing or stopping<b style="background:'+RD+'"></b>Red: rear stop light<b style="background:'+TQ+'"></b>Turquoise: I’ve seen you</div>';
+
+/* ================= helpers ================= */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),side=document.getElementById('side'),tagEl=document.getElementById('tag');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,u)=>a+(b-a)*cl(u),seg=(t,a,b)=>cl((t-a)/(b-a)),eo=u=>1-(1-u)*(1-u);
+function rr(x,y,w,h,r,fill){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);ctx.fillStyle=fill;ctx.fill()}
+function dot(x,y,r,c,a){ctx.save();ctx.globalAlpha=a??1;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill();ctx.restore()}
+function paving(x,y,w,h){if(w<=0)return;rr(x,y,w,h,0,PAVE);ctx.strokeStyle=PL;ctx.lineWidth=2;ctx.beginPath();for(let i=x+60;i<x+w;i+=60){ctx.moveTo(i,y);ctx.lineTo(i,y+h)}for(let j=y+60;j<y+h;j+=60){ctx.moveTo(x,j);ctx.lineTo(x+w,j)}ctx.stroke()}
+function tree(x,y,r){dot(x,y,r,'#a9b89b');dot(x-r*.2,y-r*.2,r*.45,'#8fa07f',.6)}
+function base(x0,x1,sideSt){rr(0,0,1000,1000,0,ROAD);paving(0,0,x0,1000);paving(x1,0,1000-x1,1000);if(sideSt)rr(0,sideSt[0],x0,sideSt[1]-sideSt[0],0,ROAD)}
+function stroke(path,c,w,a){ctx.save();ctx.lineCap='round';ctx.strokeStyle=c;ctx.globalAlpha=(a??1)*.3;ctx.lineWidth=w*3.4;path();ctx.stroke();ctx.globalAlpha=a??1;ctx.lineWidth=w;path();ctx.stroke();ctx.restore()}
+const blink=(t,c)=>Math.sin(t*Math.PI*4)>-.2?c:OFF;
+
+/* bike, top-down, heading up at ang 0. o: hl,hr,rl,rr,rear,basket,proj(fn in local coords),label */
+function bike(x,y,ang,o){
+  o=o||{};const s=o.s||1.5;ctx.save();ctx.translate(x,y);ctx.rotate(ang*Math.PI/180);ctx.scale(s,s);
+  if(o.proj)o.proj();
+  rr(-6,-92,12,60,6,'#2c2c2a');rr(-6,32,12,60,6,'#2c2c2a');rr(-9,-50,18,112,8,'#e6e4dd');
+  const rl=o.rl||o.rear||OFF,r2=o.rr||o.rear||OFF;rr(-9,90,9,7,2,rl);rr(0,90,9,7,2,r2);
+  if(rl!==OFF)dot(-5,94,16,rl,.35);if(r2!==OFF)dot(5,94,16,r2,.35);
+  rr(-26,-118,52,38,5,'#f6f5f1');
+  if(o.basket){rr(-29,-116,4,34,2,o.basket);rr(25,-116,4,34,2,o.basket);dot(-27,-99,16,o.basket,.3);dot(27,-99,16,o.basket,.3)}
+  rr(-46,-62,92,9,4.5,'#444441');
+  const hl=o.hl||OFF,hr=o.hr||OFF;rr(-56,-63,10,11,3,hl);rr(46,-63,10,11,3,hr);
+  if(hl!==OFF)dot(-51,-57,22,hl,.35);if(hr!==OFF)dot(51,-57,22,hr,.35);
+  ctx.strokeStyle='#7a8796';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-26,-18);ctx.lineTo(-40,-56);ctx.moveTo(26,-18);ctx.lineTo(40,-56);ctx.stroke();
+  ctx.save();ctx.scale(1,.5);dot(0,-24,32,'#7a8796');ctx.restore();dot(0,-20,13,'#3b3b39');
+  ctx.restore();
+  if(o.label){dot(x+64,y+14,22,'#141517',.9);ctx.fillStyle='#fff';ctx.font='800 26px Archivo,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.label,x+64,y+15)}
+}
+const curve=(pr)=>pr?()=>stroke(()=>{ctx.beginPath();ctx.moveTo(0,-92);ctx.bezierCurveTo(0,-200,-20,-260,-130,-262)},AM,6,pr):null;
+const straight=(len,a)=>()=>stroke(()=>{ctx.beginPath();ctx.moveTo(0,-92);ctx.lineTo(0,-len)},WH,5,a);
+const stopbar=a=>()=>{ctx.save();ctx.globalAlpha=a;rr(-46,-128,92,32,8,'rgba(255,255,255,.3)');rr(-40,-122,80,14,6,WH);ctx.restore()};
+
+/* pedestrian "You", with footprint trail */
+let trail=[];
+function you(x,y,ang,walking,t){
+  if(walking){const l=trail[trail.length-1];if(!l||Math.hypot(l[0]-x,l[1]-y)>34)trail.push([x,y])}
+  trail.forEach(([a,b],k)=>dot(a,b,5,'#ffffff',.18+.5*k/Math.max(1,trail.length)));
+  const bob=walking?1+.05*Math.sin(t*14):1;
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang*Math.PI/180);ctx.scale(2*bob,2);
+  ctx.save();ctx.scale(1,.55);dot(0,0,22,'#c48a62');ctx.restore();dot(0,-2,10,'#3b3b39');ctx.restore();
+  ctx.save();ctx.setLineDash([10,8]);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,62,0,7);ctx.stroke();ctx.restore();
+  rr(x-40,y-112,80,36,18,'#fff');ctx.fillStyle='#141517';ctx.font='800 22px Archivo,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('You',x,y-93);
+}
+/* outcome marker drawn on the street */
+function marker(kind,x,y,u,px,py){
+  if(u<=0)return;ctx.save();
+  if(kind==='near'){for(let k=0;k<2;k++){const ph=(u*1.4+k*.5)%1;ctx.globalAlpha=(1-ph)*.9;ctx.strokeStyle='#fff';ctx.lineWidth=6;ctx.beginPath();for(let i=0;i<=16;i++){const a=i/16*Math.PI*2,r=(40+ph*70)*(i%2?1:.78);ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}ctx.stroke()}}
+  px=px??x;py=py??y-153;ctx.globalAlpha=cl(u*3);const lab=KIND[kind],w=lab.length*15+44,bg=kind==='near'?'#ffd9d9':kind==='wait'?'#d9dde3':'#ffffff',fg=kind==='near'?'#5c1414':'#23272d';
+  rr(px-w/2,py-25,w,48,24,bg);ctx.fillStyle=fg;ctx.font='800 24px Archivo,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lab,px,py);ctx.restore();
+}
+function pausedChip(){ctx.save();ctx.translate(0,898);rr(330,24,340,52,26,'rgba(20,21,23,.88)');ctx.fillStyle='#fff';rr(362,38,8,24,2,'#fff');rr(376,38,8,24,2,'#fff');ctx.fillStyle='#fff';ctx.font='800 24px Archivo,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('Paused — your call',398,51);ctx.restore()}
+
+/* ================= scenes =================
+   each: P = intro length (pause point), out[choice] = {dur, kind}, draw(phase,t,choice) */
+function turnBike(T){ /* continuous path, T seconds from scene start, approach speed 194px/s */
+  if(T<2.4)return{x:560,y:1110-470*(T/2.4),a:0,arc:0};
+  if(T<3.8){const th=(T-2.4)/1.4*Math.PI/2;return{x:360+200*Math.cos(th),y:640-200*Math.sin(th),a:-th*180/Math.PI,arc:th}}
+  return{x:360-(T-3.8)/1.4*520,y:440,a:-90,arc:Math.PI/2}}
+const SC=[
+{id:'turn',name:'Turning',tag:'You want to cross the side street',P:1.75,
+ q1:{q:'What is this bike about to do?',opts:READ,ans:0},
+ q2:{q:'You want to cross the side street ahead of you. What do you do?',opts:[['cross','Cross the side street now'],['wait','Wait for the bike, then cross'],['back','Step back from the kerb']]},
+ out:{cross:{dur:3.4,kind:'near',text:'The bike was turning into the street you stepped into. The amber curve showed its path crossing yours.'},
+      wait:{dur:4.8,kind:'safe',text:'You let the bike turn, then crossed behind it. The amber curve told you where it was going.'},
+      back:{dur:3.8,kind:'safe',text:'Stepping back gave the turning bike room. Waiting at the kerb would have worked just as well.'}},
+ draw(ph,t,ch){
+  base(400,720,[300,500]);tree(140,150,46);tree(880,240,48);tree(900,780,52);tree(160,880,50);
+  const P=this.P,T=ph==='intro'?t:P+t;let b=turnBike(T),yx=320,yy=590,ya=0,walk=false,brake=0,mk=0;
+  if(ph==='out'){
+   if(ch==='cross'){walk=t<1.4;yy=lerp(590,505,t/1.4);yx=lerp(320,300,t/1.4);
+     if(P+t>2.85){b=turnBike(2.85);brake=seg(t,1.1,1.45)}mk=seg(t,1.2,3.4)}
+   if(ch==='wait'){if(t>2.7){walk=t<4.3;yy=lerp(590,260,(t-2.7)/1.6)}mk=seg(t,4.3,4.8)}
+   if(ch==='back'){walk=t<.6;yx=lerp(320,280,t/.6);yy=lerp(590,660,t/.6);mk=seg(t,3.3,3.8)}
+  }
+  const on=T>.5&&b.arc<1.45&&!brake,pr=on?Math.min(1,(T-.5)/.4):0;
+  bike(b.x,b.y,b.a,{hl:on?blink(T,AM):(brake?WH:OFF),hr:brake?WH:OFF,rl:on?blink(T,AM):OFF,rear:brake?RD:null,proj:brake?stopbar(brake):curve(pr)});
+  you(yx,yy,ya,walk,t);
+  if(mk)marker(this.out[ch].kind,ch==='cross'?410:yx,ch==='cross'?530:yy,mk);
+ }},
+{id:'pass',name:'Passing through',tag:'You are walking ahead on a shared street',P:1.3,
+ q1:{q:'What is this bike about to do?',opts:READ,ans:2},
+ q2:{q:'The bike is coming up behind you. What do you do?',opts:[['keep','Keep walking in a straight line'],['left','Step to the left'],['stop','Stop and turn around']]},
+ out:{keep:{dur:3.6,kind:'safe',text:'Staying in your line let the bike pass safely, which is exactly what the white line asks.'},
+      left:{dur:3.2,kind:'near',text:'Stepping sideways put you in the bike’s path. The white line meant “stay where you are, I’m passing”.'},
+      stop:{dur:3.6,kind:'safe',text:'Stopping was safe, though turning around takes your eyes off your way. Keeping your line is enough.'}},
+ draw(ph,t,ch){
+  base(380,640);tree(170,200,48);tree(190,640,52);tree(830,380,50);tree(840,860,48);
+  const P=this.P,T=ph==='intro'?t:P+t;let yx=612,yy=640-24*T,ya=0,walk=true,by=1150-230*T,brake=0,mk=0;
+  if(ph==='out'){
+   if(ch==='left'){yx=lerp(612,548,t/.9);yy=640-24*Math.min(T,P+.5);by=1150-230*P-25*eo(seg(t,0,.5));brake=seg(t,0,.35);mk=seg(t,.8,3.2);walk=t<.9}
+   if(ch==='stop'){yy=640-24*P;ya=lerp(0,180,t/.4);walk=false;mk=seg(t,3.1,3.6)}
+   if(ch==='keep'){mk=seg(t,3.1,3.6)}
+  }
+  const on=!brake&&by>yy-260;
+  bike(445,by,0,{hl:on?WH:(brake?WH:OFF),hr:on?WH:(brake?WH:OFF),rear:brake?RD:null,basket:on?(Math.sin(T*Math.PI*5)>0?WH:'#cfcfcf'):null,
+   proj:brake?stopbar(brake):on?()=>{straight(300,.95)();for(let k=0;k<3;k++){const v=-130-((T*160+k*60)%170);ctx.save();ctx.strokeStyle=WH;ctx.lineWidth=4;ctx.lineCap='round';ctx.globalAlpha=.8;ctx.beginPath();ctx.moveTo(-11,v+8);ctx.lineTo(0,v-4);ctx.lineTo(11,v+8);ctx.stroke();ctx.restore()}}:null});
+  you(yx,yy,ya,walk,t);
+  if(mk){if(ch==='left')marker('near',500,yy+70,mk,230,yy+70);else marker(this.out[ch].kind,yx,yy,mk)}
+ }},
+{id:'stop',name:'Stopping',tag:'You are waiting to cross',P:2.6,
+ q1:{q:'What is this bike about to do?',opts:READ,ans:3},
+ q2:{q:'You want to cross. What do you do?',opts:[['now','Cross now'],['waitstop','Wait until the bike has fully stopped, then cross'],['bikefirst','Wait for the bike to go first']]},
+ out:{now:{dur:3.0,kind:'safe',label:'Safe this time',text:'The bike did stop, but a stopping bike hasn’t told you it’s letting you go. That gap is what the turquoise “I’ve seen you” signal is for.'},
+      waitstop:{dur:3.8,kind:'safe',text:'Waiting until the bike had fully stopped was the careful choice, because it hadn’t signalled that you could go.'},
+      bikefirst:{dur:3.4,kind:'wait',text:'You both waited. The bike stopped but didn’t say who should go first, so nobody moved.'}},
+ draw(ph,t,ch){crossing.call(this,ph,t,ch,false)}},
+{id:'seen',name:'I’ve seen you',tag:'You are waiting to cross',P:3.0,
+ q1:{q:'What is this bike telling you?',opts:READ,ans:4},
+ q2:{q:'You want to cross. What do you do?',opts:[['now','Cross now'],['waitstop','Wait a moment, then cross'],['bikefirst','Wait for the bike to go first']]},
+ out:{now:{dur:3.0,kind:'safe',text:'The turquoise glow meant “I’ve seen you, go ahead”, so crossing straight away was the right call.'},
+      waitstop:{dur:3.8,kind:'safe',text:'Safe, though the turquoise glow had already told you the rider was giving way.'},
+      bikefirst:{dur:3.4,kind:'wait',text:'You both waited. The turquoise glow was the rider letting you go first.'}},
+ draw(ph,t,ch){crossing.call(this,ph,t,ch,true)}},
+{id:'crowd',name:'Crowd mode',tag:'Rush hour: you want to cross the side street',P:2.2,
+ q1:{q:'Which bike is about to turn?',opts:['A','B','C','D','E','F'],ans:2,grid:true},
+ q2:{q:'You want to cross the side street ahead of you. What do you do?',opts:[['cross','Cross now'],['wait','Wait until the turning bike has gone'],['back','Step back from the kerb']]},
+ out:{cross:{dur:3.4,kind:'near',text:'Bike C was turning into the street you were crossing. In crowds the projections switch off, so its lights were the only signal.'},
+      wait:{dur:4.6,kind:'safe',text:'You spotted the turning bike and let it go first. In crowd mode, the lights on each bike show which one is signalling.'},
+      back:{dur:3.8,kind:'safe',text:'Stepping back gave the turning bike room. Waiting at the kerb would have worked just as well.'}},
+ draw(ph,t,ch){
+  base(340,820,[380,560]);tree(140,170,46);tree(150,880,52);tree(910,420,46);tree(910,880,50);
+  ctx.save();ctx.setLineDash([28,24]);ctx.strokeStyle='#8a8984';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(580,0);ctx.lineTo(580,1000);ctx.stroke();ctx.restore();
+  const P=this.P,T=ph==='intro'?t:P+t,v=100;let yx=250,yy=650,walk=false,mk=0,cStop=null;
+  if(ph==='out'){
+   if(ch==='cross'){walk=t<1.3;yy=lerp(650,545,t/1.3);if(T>2.8)cStop=2.8;mk=seg(t,.9,3.4)}
+   if(ch==='wait'){if(t>2.8){walk=t<4.2;yy=lerp(650,300,(t-2.8)/1.4)}mk=seg(t,4.1,4.6)}
+   if(ch==='back'){walk=t<.6;yy=lerp(650,720,t/.6);mk=seg(t,3.3,3.8)}
+  }
+  const Tb=cStop?Math.min(T,cStop):T;[['A',460,520],['B',700,400],['D',700,720],['E',460,1190],['F',700,1040]].forEach(([L,x,y0])=>{const Tl=x===460?Tb:T;bike(x,y0-v*Tl,0,{s:1.2,label:L,rear:(L==='D'||(cStop&&x===460&&L==='E'))?RD:null})});
+  /* bike C: straight to y=640, then arc into side street */
+  const Tc=cStop??T,yc=880-v*Tc;let cx=460,cy=yc,ca=0,arc=0;
+  if(yc<640){const th=Math.min(Math.PI/2,(640-yc)/200);arc=th;cx=260+200*Math.cos(th);cy=640-200*Math.sin(th);ca=-th*180/Math.PI;
+    if((640-yc)/200>Math.PI/2){const ex=(640-yc)-200*Math.PI/2;cx=260-ex;cy=440;ca=-90}}
+  const brake=cStop?seg(T,2.8,3.15):0;
+  bike(cx,cy,ca,{s:1.2,label:'C',hl:brake?WH:(arc<1.45?blink(T,AM):OFF),rl:brake?RD:(arc<1.45?blink(T,AM):OFF),rr:brake?RD:OFF});
+  you(yx,yy,0,walk,t);
+  if(mk)marker(this.out[ch].kind,ch==='cross'?335:yx,ch==='cross'?575:yy,mk);
+ }}
+];
+function crossing(ph,t,ch,seen){
+  base(400,720);tree(150,870,52);tree(880,880,50);tree(880,160,46);
+  for(let i=0;i<6;i++)rr(412+i*52,300,32,130,3,'rgba(205,205,200,.75)');
+  const P=this.P,T=ph==='intro'?t:P+t,p=Math.min(1,T/3),by=1110-490*(1-(1-p)*(1-p)),braking=T>1.1,k=braking?Math.min(1,(T-1.1)/1.2):0;
+  let yx=330,walk=false,mk=0;
+  if(ph==='out'){
+   const go=ch==='now'?0:ch==='waitstop'?1.2:99;
+   if(t>go){walk=t<go+2.2;yx=lerp(330,780,(t-go)/2.2)}
+   mk=seg(t,this.out[ch].dur-.6,this.out[ch].dur);
+  }
+  const o={hl:braking?WH:OFF,hr:braking?WH:OFF,rear:braking?RD:null};
+  o.proj=()=>{if(!braking)straight(300,.9)();else{const len=300-188*k;if(k<1)straight(len,.9*(1-k))();stopbar(k)()}};
+  const glow=seen&&T>2.3&&!(ph==='out'&&yx>740);
+  if(glow){o.hl=TQ;o.hr=TQ}
+  bike(560,by,0,o);
+  if(glow){const cx=520,cy=by-200;for(let i=0;i<3;i++){const q=((T*.9+i/3)%1);ctx.save();ctx.strokeStyle=TQ;ctx.lineCap='round';ctx.lineWidth=8-q*5;ctx.globalAlpha=1-q;ctx.beginPath();ctx.arc(cx,cy,50+q*150,Math.PI*1.02,Math.PI*1.32);ctx.stroke();ctx.restore()}}
+  you(yx,365,90,walk,t);
+  if(mk)marker(this.out[ch].kind,ch==='bikefirst'?445:Math.min(yx,700),365,mk);
+}
+
+/* ================= engine ================= */
+let scene=null,phase='intro',choice=null,start=performance.now(),onDone=null,demo=false,demoCh='wait';
+function run(s,ph,ch,done){scene=s;phase=ph;choice=ch;start=performance.now();onDone=done||null;if(ph!=='pause')trail=[];tagEl.textContent=s.tag}
+function frame(now){
+  requestAnimationFrame(frame);
+  if(scene){
+    let t=(now-start)/1000;
+    if(demo){const D=scene.out[demoCh].dur,cyc=scene.P+D+1.5;t%=cyc;const ph=t<scene.P?'intro':'out';if(t<.05)trail=[];ctx.clearRect(0,0,1000,1000);scene.draw(ph,ph==='intro'?t:Math.min(t-scene.P,D),demoCh)}
+    else{
+      if(phase==='intro'&&t>=scene.P){phase='pause';const f=onDone;onDone=null;f&&f()}
+      if(phase==='out'&&t>=scene.out[choice].dur&&onDone){const f=onDone;onDone=null;f()}
+      ctx.clearRect(0,0,1000,1000);
+      if(phase==='pause'){scene.draw('intro',scene.P,null);pausedChip()}
+      else scene.draw(phase,phase==='out'?Math.min(t,scene.out[choice].dur):t,choice);
+    }
+  }}
+
+/* ================= flow ================= */
+let storeState='pending';
+function fineText(){return storeState==='off'?'Answers stay on this device and are only used for a design student’s research.':'Answers are saved anonymously for a design student’s research.'}
+function setStore(st){storeState=st;const f=document.getElementById('fine');if(f)f.textContent='About 3 minutes. '+fineText()}
+let order=[],i=0,step='',ans={},idle=0;
+const sc=()=>SC[order[i]];
+function shuffle(a){for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
+const dots=()=>'<div class="dots">'+order.map((_,k)=>'<i class="'+(k<i?'done':k===i?'now':'')+'"></i>').join('')+'</div>';
+const head=extra=>dots()+'<p class="kicker">Scene '+(i+1)+' of '+order.length+(extra?' · '+extra:'')+'</p>';
+function attract(){
+  step='attract';demo=true;demoCh='wait';run(SC[0],'intro');tagEl.textContent='Seen from above';
+  side.innerHTML='<p class="kicker">Shared bike signals · Île de Nantes</p><h1>Can you read what the bike is about to do?</h1><p class="lead">Five street scenes, seen from above. Each one pauses at the moment you have to decide. Read the bike’s signal, choose what you would do, and see what happens.</p>'+KEY+'<div class="spacer"></div><button class="btn" id="go">Tap to start</button><p class="fine" id="fine">About 3 minutes. '+fineText()+'</p>';
+  side.querySelector('#go').onclick=begin}
+function begin(){demo=false;order=shuffle([0,1,2,3]).concat([4]);i=0;ans={};intro()}
+function intro(){
+  step='intro';ans[sc().id]={};run(sc(),'intro',null,()=>ask('q1'));
+  side.innerHTML=head()+'<h2>Watch the bike.</h2><p class="lead">'+esc(sc().tag)+'. The scene will pause when it’s your turn to decide.</p><div class="watch"><i></i>Playing</div>'}
+function ask(which){
+  step=which;const s=sc(),q=which==='q3'?CLAR:s[which],isAct=which==='q2';
+  const opts=isAct?q.opts:q.opts.map((o,k)=>[k,o]);
+  side.innerHTML=head(which==='q1'?'read the signal':which==='q2'?'your move':'last question')+'<h2>'+esc(q.q)+'</h2><div class="opts'+(q.grid?' grid':(which==='q1'?' two':''))+'">'+opts.map(([k,o])=>'<button class="opt" data-k="'+k+'">'+esc(o)+'</button>').join('')+'</div>'+(q.grid?'<div class="opts"><button class="opt" data-k="-1">Not sure</button></div>':'')+(which==='q1'?'<button class="link" id="rep">Watch it again</button>':'');
+  const rep=side.querySelector('#rep');if(rep)rep.onclick=()=>{run(s,'intro',null,()=>ask('q1'));side.querySelector('#rep').textContent='Replaying…'};
+  side.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k,a=ans[s.id];
+    if(which==='q1'){const n=+k;a.q1=n<0?'Not sure':q.opts[n];a.correct=n===s.q1.ans;ask('q2')}
+    else if(which==='q2'){a.choice=k;a.q2=q.opts.find(o=>o[0]===k)[1];a.outcome=s.out[k].kind;play(k)}
+    else{a.q3=q.opts[+k];next()}})}
+function play(k){
+  step='out';run(sc(),'out',k,result);
+  side.innerHTML=head('your move')+'<h2>You chose: '+esc(ans[sc().id].q2.toLowerCase())+'.</h2><div class="watch"><i></i>Watch what happens</div>'}
+function result(){
+  step='result';const s=sc(),a=ans[s.id],o=s.out[a.choice],cls=o.kind==='near'?'near':o.kind==='wait'?'wait':'';
+  side.innerHTML=head('what happened')+'<span class="pill '+cls+'" style="align-self:flex-start">'+esc(o.label||KIND[o.kind])+'</span><h2>'+esc(o.text)+'</h2><div class="read">'+(a.correct?'You read the signal right: <b>':'The signal meant: <b>')+esc(s.name==='Crowd mode'?'bike C was turning left':READ[s.q1.ans].toLowerCase())+'</b>.'+(a.correct?'':' You answered “'+esc(a.q1)+'”.')+'</div><div class="spacer"></div><button class="btn" id="cont">Continue</button>';
+  side.querySelector('#cont').onclick=()=>ask('q3')}
+function next(){if(i<order.length-1){i++;intro()}else end()}
+let saved=false,endTimer=0;
+function end(){
+  step='end';saved=false;const v=Object.values(ans),read=v.filter(a=>a.correct).length,safe=v.filter(a=>a.outcome==='safe').length;
+  demo=true;demoCh='now';run(SC[3],'intro');
+  side.innerHTML='<p class="kicker">Your result</p><h1>You read '+read+' of 5 signals and stayed safe in '+safe+' of 5 scenes.</h1><h2 style="font-size:22px">Would signals like these make you feel safer on shared streets?</h2><div class="opts">'+['Yes','Maybe','No'].map(o=>'<button class="opt" data-o="'+o+'">'+o+'</button>').join('')+'</div>';
+  side.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{save(b.dataset.o);thanks()});
+  clearTimeout(endTimer);endTimer=setTimeout(()=>{if(step==='end'){save('');attract()}},30000)}
+function thanks(){
+  step='thanks';side.innerHTML='<h1>Thank you.</h1><p class="lead">Your answers help test whether these signals are clear to people on the street.</p>'+KEY+'<div class="spacer"></div><button class="btn" id="again">Start again</button>';
+  side.querySelector('#again').onclick=attract;clearTimeout(endTimer);endTimer=setTimeout(()=>{if(step==='thanks')attract()},15000)}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
+function save(safer){
+  const done=Object.fromEntries(Object.entries(ans).filter(([,a])=>a.q2));
+  if(saved||!Object.keys(done).length)return;saved=true;
+  const rec={at:stamp(),safer:safer||'',complete:Object.values(done).filter(a=>a.q3).length===SC.length,answers:JSON.parse(JSON.stringify(done))};
+  if(db){db.collection('responses').add(rec).catch(()=>{local.push(rec);storeLocal()})}else{local.push(rec);storeLocal();renderResults()}}
+['pointerdown','keydown'].forEach(e=>addEventListener(e,()=>idle=0));
+setInterval(()=>{idle+=5;if(idle>=90&&!['attract','end','thanks'].includes(step)){save('');attract()}},5000);
+
+/* ================= storage ================= */
+let db=null,downloads=null,rows=[],local=[];
+try{local=JSON.parse(localStorage.getItem('rtb-responses')||'[]')}catch(e){local=[]}
+function storeLocal(){try{localStorage.setItem('rtb-responses',JSON.stringify(local))}catch(e){}}
+const storeEl=document.getElementById('store');storeEl.textContent='Saving on this device until the results store connects.';
+if(!(window.claude&&claude.use))setTimeout(()=>setStore('off'),0);
+if(window.claude&&claude.use){
+ claude.use('db').then(d=>{
+  if(!d){storeEl.textContent='Saving on this device only.';setStore('off');return}
+  db=d;setStore('on');storeEl.textContent='Connecting…';
+  const timer=setTimeout(()=>storeEl.textContent='The results store can’t be reached yet; answers are kept on this device meanwhile.',10000);
+  db.collection('responses').onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);rows=s.docs.map(x=>({id:x.id,...x.data()}));storeEl.textContent='Answers are saved to this prototype’s results store.';renderResults()},()=>{clearTimeout(timer);storeEl.textContent='Results store unavailable; saving on this device.';db=nul;setStore('off')});
+  if(local.length){const pend=local.splice(0);storeLocal();pend.forEach(r=>db.collection('responses').add(r).catch(()=>{local.push(r);storeLocal()}))}
+ }).catch(()=>setStore('off'));
+ claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+}
+
+/* ================= organiser panel ================= */
+const admin=document.getElementById('admin'),amsg=document.getElementById('amsg'),hold=document.getElementById('hold');let ht=0;
+hold.addEventListener('pointerdown',e=>{e.preventDefault();ht=setTimeout(()=>{admin.hidden=false;renderResults()},1200)});
+['pointerup','pointerleave','pointercancel'].forEach(e=>hold.addEventListener(e,()=>clearTimeout(ht)));
+hold.addEventListener('contextmenu',e=>e.preventDefault());
+document.getElementById('closeAdmin').onclick=()=>{admin.hidden=true;document.getElementById('csvBox').hidden=true};
+const all=()=>db?rows:local,pct=(a,b)=>b?Math.round(a/b*100):0;
+function bars(counts,total){return '<div class="bars">'+Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="bar"><div class="bl"><span>'+esc(k)+'</span><small>'+v+'</small></div><span class="track"><i style="width:'+pct(v,total)+'%"></i></span></div>').join('')+'</div>'}
+const tally=(A,f)=>A.reduce((m,a)=>{const k=f(a);if(k)m[k]=(m[k]||0)+1;return m},{});
+function renderResults(){
+  const R=all(),box=document.getElementById('results');
+  if(!R.length){box.innerHTML='<p class="msg">No responses yet. They appear here as visitors finish.</p>';return}
+  const safer=tally(R,r=>r.safer);
+  let h='<div class="stat"><div class="card"><div class="n">'+R.length+'</div>visitors</div><div class="card"><div class="n">'+R.filter(r=>r.complete).length+'</div>finished all five scenes</div></div>';
+  SC.forEach(s=>{const A=R.map(r=>r.answers&&r.answers[s.id]).filter(a=>a&&a.q2);if(!A.length)return;const c=A.filter(a=>a.correct).length;
+    h+='<div class="card" style="display:grid;gap:10px"><h3>'+esc(s.name)+': '+pct(c,A.length)+'% read the signal correctly ('+c+' of '+A.length+')</h3><div class="stat">'+
+      '<div><p class="msg">What they thought it meant</p>'+bars(tally(A,a=>a.q1),A.length)+'</div>'+
+      '<div><p class="msg">What they chose to do</p>'+bars(tally(A,a=>a.q2),A.length)+'</div>'+
+      '<div><p class="msg">What happened</p>'+bars(tally(A,a=>KIND[a.outcome]),A.length)+'</div>'+
+      '<div><p class="msg">Signal clarity</p>'+bars(tally(A,a=>a.q3),A.length)+'</div></div></div>'});
+  if(Object.keys(safer).length)h+='<div class="card"><h3>Would feel safer with these signals</h3>'+bars(safer,R.filter(r=>r.safer).length)+'</div>';
+  box.innerHTML=h}
+function csv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',hd=['time','safer','complete'];SC.forEach(s=>hd.push(s.id+'_thought',s.id+'_read_correctly',s.id+'_choice',s.id+'_outcome',s.id+'_clarity'));
+  return [hd.join(',')].concat(all().map(r=>{const c=[r.at,r.safer,r.complete?'yes':'no'];SC.forEach(s=>{const a=(r.answers||{})[s.id]||{};c.push(a.q1,a.q1?(a.correct?'yes':'no'):'',a.q2,KIND[a.outcome]||'',a.q3)});return c.map(q).join(',')})).join('\n')}
+function showCsv(m){const b=document.getElementById('csvBox');b.value=csv();b.hidden=false;amsg.textContent=m}
+document.getElementById('dl').onclick=async()=>{if(!downloads){showCsv('Downloads aren’t available here. Copy the CSV below instead.');return}try{await downloads.save({filename:'read-the-bike-results.csv',data:csv()});amsg.textContent='Download offered.'}catch(e){showCsv('The download didn’t go through. Copy the CSV below instead.')}};
+document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(csv());amsg.textContent='CSV copied.'}catch(e){showCsv('Select the text below and copy it.')}};
+let armed=0;document.getElementById('reset').onclick=async e=>{
+  const b=e.currentTarget,n=all().length;if(!n){amsg.textContent='Nothing to delete.';return}
+  if(Date.now()-armed>4000){armed=Date.now();b.textContent='Tap again to delete '+n;setTimeout(()=>b.textContent='Delete all responses',4000);return}
+  armed=0;b.textContent='Delete all responses';
+  if(db){try{for(const r of rows.slice()){await db.doc('responses/'+r.id).delete()}amsg.textContent='All responses deleted.'}catch(err){amsg.textContent='Some responses could not be deleted.'}}
+  else{local=[];storeLocal();renderResults();amsg.textContent='All responses deleted from this device.'}};
+
+attract();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
